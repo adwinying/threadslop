@@ -141,30 +141,37 @@ const conversation = (chat: ChatFixture) => {
  * fails, so tests never reach chatgpt.com.
  */
 export const createFakeChatGPT = () => {
-  // The cookies chatgpt.com accepts: the latest it set for each name.
-  const accepted = new Map([[sessionCookie, token]])
+  // The cookies chatgpt.com accepts: the latest it set for each name, or
+  // undefined for one it cleared, which signs the session out if sent back.
+  const accepted = new Map<string, string | undefined>([[sessionCookie, token]])
   const chats = new Map<string, ChatFixture>()
   let listRequests: ListRequest[] = []
   let reads: string[] = []
   const failedReads = new Map<string, number>()
-  let unsent: [name: string, value: string][] = []
+  let unsent: [name: string, value: string | undefined][] = []
   let signedIn = true
   let challenged: { path: string; header: boolean } | undefined
   let sessionStatus: number | undefined
 
-  const hasSessionCookies = (header: string) =>
-    [...accepted].every(([name, value]) =>
-      header.split('; ').includes(`${name}=${value}`),
+  const hasSessionCookies = (header: string) => {
+    const sent = header.split('; ')
+    return [...accepted].every(([name, value]) =>
+      value === undefined
+        ? !sent.some((pair) => pair.startsWith(`${name}=`))
+        : sent.includes(`${name}=${value}`),
     )
+  }
 
-  /** A response that sets the cookies not yet sent, which replace the old. */
+  /** A response that sets or clears the cookies not yet sent. */
   const respond = (body: BodyInit | null, init: ResponseInit = {}) => {
     const headers = new Headers(init.headers)
     for (const [name, value] of unsent) {
       accepted.set(name, value)
       headers.append(
         'Set-Cookie',
-        `${name}=${value}; Path=/; Expires=Mon, 15-Nov-2027 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax`,
+        value === undefined
+          ? `${name}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`
+          : `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax`,
       )
     }
     unsent = []
@@ -279,6 +286,10 @@ export const createFakeChatGPT = () => {
     /** Sets a cookie with the next response and accepts only it from then on. */
     issueCookie: (name: string, value: string) => {
       unsent.push([name, value])
+    },
+    /** Clears a cookie with the next response, and signs out any request still sending it. */
+    clearCookie: (name: string) => {
+      unsent.push([name, undefined])
     },
     /** Removes a chat, as when Adwin deletes it. */
     removeChat: (id: string) => {
