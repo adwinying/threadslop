@@ -1379,6 +1379,20 @@ describe('POST /sync and the ChatGPT session', () => {
       expect.objectContaining({ lastError: null }),
     )
   })
+
+  test('stops sending a cookie chatgpt.com clears, as when it splits the session token', async () => {
+    chatgpt.clearCookie('__Secure-next-auth.session-token')
+    chatgpt.issueCookie('__Secure-next-auth.session-token.0', 'split-token-0')
+    chatgpt.issueCookie('__Secure-next-auth.session-token.1', 'split-token-1')
+
+    await sync()
+    await sync()
+
+    expect(chatgpt.listRequests()).toHaveLength(4)
+    expect(await chatgptRow()).toEqual(
+      expect.objectContaining({ lastError: null }),
+    )
+  })
 })
 
 describe('POST /sync when ChatGPT fails', () => {

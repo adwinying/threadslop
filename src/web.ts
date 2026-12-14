@@ -41,8 +41,8 @@ type RequestOptions = Omit<RequestInit, 'headers'> & {
 
 /**
  * Sends requests with the jar's cookies, `pace` milliseconds apart, updating
- * the jar with the cookies the web app sets and calling `onSetCookies` when it
- * did.
+ * the jar with the cookies the web app sets or clears and calling
+ * `onSetCookies` when it did.
  */
 export const createRequest = ({
   jar,
@@ -71,9 +71,14 @@ export const createRequest = ({
     })
     const setCookies = response.headers.getSetCookie()
     for (const header of setCookies) {
-      const [pair = ''] = header.split(';')
-      const index = pair.indexOf('=')
-      jar.set(pair.slice(0, index), pair.slice(index + 1))
+      const cookie = Bun.Cookie.parse(header)
+      // Sending back a cookie the web app cleared can sign the session out.
+      const cleared =
+        cookie.value === '' ||
+        (cookie.maxAge !== undefined && cookie.maxAge <= 0) ||
+        cookie.isExpired()
+      if (cleared) jar.delete(cookie.name)
+      else jar.set(cookie.name, cookie.value)
     }
     if (setCookies.length > 0) onSetCookies()
     return response
