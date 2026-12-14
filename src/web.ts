@@ -73,10 +73,10 @@ export const createRequest = ({
     for (const header of setCookies) {
       const cookie = Bun.Cookie.parse(header)
       // Sending back a cookie the web app cleared can sign the session out.
+      // Max-Age overrides Expires.
       const cleared =
         cookie.value === '' ||
-        (cookie.maxAge !== undefined && cookie.maxAge <= 0) ||
-        cookie.isExpired()
+        (cookie.maxAge === undefined ? cookie.isExpired() : cookie.maxAge <= 0)
       if (cleared) jar.delete(cookie.name)
       else jar.set(cookie.name, cookie.value)
     }

@@ -242,7 +242,7 @@ export const createFakeGemini = () => {
       accepted.set(name, value)
       headers.append(
         'Set-Cookie',
-        `${name}=${value}; Domain=.google.com; Path=/; Expires=Mon, 15-Nov-2027 00:00:00 GMT; Secure; HttpOnly; SameSite=none`,
+        `${name}=${value}; Domain=.google.com; Path=/; Secure; HttpOnly; SameSite=none`,
       )
     }
     unsent = []

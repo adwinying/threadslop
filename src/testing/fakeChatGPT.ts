@@ -171,7 +171,7 @@ export const createFakeChatGPT = () => {
         'Set-Cookie',
         value === undefined
           ? `${name}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`
-          : `${name}=${value}; Path=/; Expires=Mon, 15-Nov-2027 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax`,
+          : `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax`,
       )
     }
     unsent = []
