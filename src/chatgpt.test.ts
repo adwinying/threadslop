@@ -1141,6 +1141,12 @@ describe('POST /sync with a Dot', () => {
         deletedAt: '2026-12-03T08:02:00.000000Z',
       },
       {
+        id: '035',
+        from: 'dot',
+        text: null,
+        at: '2026-12-06T08:59:00.000000Z',
+      },
+      {
         id: '04',
         from: 'dot',
         text: 'Morning! Time to repot the basil.',
@@ -1153,7 +1159,7 @@ describe('POST /sync with a Dot', () => {
     chatgpt.putDot(dot)
   })
 
-  test("archives it as a ChatGPT Thread of Adwin's prompts and Dot's replies, leaving out deleted messages", async () => {
+  test("archives it as a ChatGPT Thread of Adwin's prompts and Dot's replies, leaving out deleted and textless messages", async () => {
     await sync()
 
     const thread = await getJson(`/threads/chatgpt/${dot.id}?items=all`)

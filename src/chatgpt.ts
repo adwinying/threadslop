@@ -494,7 +494,8 @@ const dotPageSchema = z.object({
       id: z.string(),
       /** Every message's `role` is `user`; this tells Adwin from Dot. */
       account_user_id: z.string(),
-      content: z.object({ text: z.string() }),
+      // Null on some of Dot's messages, such as its browser-activity cards.
+      content: z.object({ text: z.string().nullable() }),
       created_at: z.iso.datetime(),
       updated_at: z.iso.datetime().nullish(),
       deleted_at: z.iso.datetime().nullish(),
@@ -517,7 +518,7 @@ const lastChange = ({ created_at, updated_at, deleted_at }: DotMessage) =>
 
 /** A message as the Item draft the room shows, or none once deleted. */
 const toDotDrafts = (message: DotMessage) => {
-  if (message.deleted_at || message.content.text === '') return []
+  if (message.deleted_at || !message.content.text) return []
   const from = message.account_user_id.startsWith('calpico-member-')
     ? 'assistant'
     : 'user'
