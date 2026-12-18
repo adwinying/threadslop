@@ -32,9 +32,6 @@ export const saveSessionStore = (file: string, session: object) => {
   renameSync(temporary, file)
 }
 
-const userAgent =
-  'Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0'
-
 type RequestOptions = Omit<RequestInit, 'headers'> & {
   headers?: Record<string, string>
 }
@@ -47,11 +44,14 @@ type RequestOptions = Omit<RequestInit, 'headers'> & {
 export const createRequest = ({
   jar,
   fetch,
+  userAgent,
   onSetCookies = () => undefined,
   pace = 0,
 }: {
   jar: Map<string, string>
   fetch: Fetch
+  /** The browser the session came from, so the web app sees one device. */
+  userAgent: string
   onSetCookies?: () => void
   pace?: number
 }) => {

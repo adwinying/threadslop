@@ -38,6 +38,9 @@ const loadSession = (dataDir: string) =>
   sessionSchema.parse(JSON.parse(readFileSync(sessionFile(dataDir), 'utf8')))
 
 const appUrl = 'https://gemini.google.com/app'
+// install-gemini's cookies come from Firefox, as Chromium's are device-bound.
+const userAgent =
+  'Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0'
 const rotateUrl = 'https://accounts.google.com/RotateCookies'
 const rotationInterval = 10 * 60 * 1000
 const batchUrl = 'https://gemini.google.com/_/BardChatUi/data/batchexecute'
@@ -286,7 +289,7 @@ export const checkGeminiSignIn = async ({
   fetch: Fetch
 }) => {
   const jar = new Map(Object.entries(cookies))
-  const request = createRequest({ jar, fetch })
+  const request = createRequest({ jar, fetch, userAgent })
   // A browser's `__Secure-1PSIDTS` is stale minutes after it's copied, and
   // Google then redirects in circles instead of handing out an OSID.
   await rotate(request)
@@ -320,7 +323,13 @@ export const connectGemini = async ({
     saveGeminiSession(dataDir, { cookies: Object.fromEntries(jar), rotatedAt })
   }
   // Saved at once: Google may already reject the cookies they replace.
-  const request = createRequest({ jar, fetch, onSetCookies: save, pace })
+  const request = createRequest({
+    jar,
+    fetch,
+    userAgent,
+    onSetCookies: save,
+    pace,
+  })
 
   if (rotatedAt === undefined || +clock() - +rotatedAt >= rotationInterval) {
     // A refusal isn't fatal: Google answers 429 to rotations minutes apart,
