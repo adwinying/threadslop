@@ -1,7 +1,13 @@
 import { Database } from 'bun:sqlite'
-import { closeSync, existsSync, openSync, writeSync } from 'node:fs'
-import { rename, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  writeFileSync,
+} from 'node:fs'
+import { link, rename, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { migrate } from '~/archive'
 
 const snapshotFileName = 'threadslop.backup.jsonl'
@@ -33,7 +39,8 @@ export const snapshot = async (db: Database, dataDir: string) => {
       for (const table of tables) {
         const rows = db.query(`SELECT * FROM ${table} ORDER BY rowid`)
         for (const row of rows.iterate()) {
-          writeSync(fd, `${JSON.stringify({ table, row })}\n`)
+          // Unlike writeSync, writes the whole row or throws, e.g. on a full disk.
+          writeFileSync(fd, `${JSON.stringify({ table, row })}\n`)
         }
       }
     })()
@@ -64,8 +71,9 @@ export const restore = async (snapshotFile: string, archiveFile: string) => {
   if (existsSync(archiveFile)) {
     throw new Error(`${archiveFile} already exists`)
   }
-  // Built aside and renamed, so a failed restore leaves no half-filled archive.
+  // Built aside, so a failed restore leaves no half-filled archive.
   const tempFile = `${archiveFile}.tmp`
+  mkdirSync(dirname(archiveFile), { recursive: true })
   await rm(tempFile, { force: true })
   const db = new Database(tempFile, { create: true, strict: true })
   migrate(db)
@@ -97,5 +105,7 @@ export const restore = async (snapshotFile: string, archiveFile: string) => {
   }
   db.run('COMMIT')
   db.close()
-  await rename(tempFile, archiveFile)
+  // Unlike rename, link fails if an archive appeared while restoring.
+  await link(tempFile, archiveFile)
+  await rm(tempFile)
 }
