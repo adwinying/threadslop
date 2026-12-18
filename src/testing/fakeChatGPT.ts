@@ -43,7 +43,7 @@ export type DotMessageFixture = {
   /** Tells the message apart within its room. */
   id: string
   from: 'adwin' | 'dot'
-  text: string
+  text: string | null
   /** ISO time the message was sent. */
   at: string
   /** ISO time of its last edit; defaults to `at`. */
