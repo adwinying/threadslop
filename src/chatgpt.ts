@@ -47,6 +47,11 @@ const loadSession = (dataDir: string) =>
 
 const origin = 'https://chatgpt.com'
 
+// The browser install-chatgpt's session is signed in with. OpenAI revoked
+// sessions it saw from a browser other than the one that signed in.
+const userAgent =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
+
 /** Fails a response that isn't OK, naming Cloudflare when it challenged. */
 const ensureOk = async (response: Response, path: string) => {
   if (response.ok) return
@@ -90,7 +95,7 @@ export const checkChatGPTSignIn = async ({
   fetch: Fetch
 }) => {
   const jar = new Map(Object.entries(cookies))
-  const accessToken = await signIn(createRequest({ jar, fetch }))
+  const accessToken = await signIn(createRequest({ jar, fetch, userAgent }))
   return accessToken === undefined ? undefined : Object.fromEntries(jar)
 }
 
@@ -487,6 +492,7 @@ export const connectChatGPT = async ({
   const request = createRequest({
     jar,
     fetch,
+    userAgent,
     pace,
     onSetCookies: () => {
       saveChatGPTSession(dataDir, { cookies: Object.fromEntries(jar) })
