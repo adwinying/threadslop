@@ -494,7 +494,7 @@ const dotPageSchema = z.object({
       id: z.string(),
       /** Every message's `role` is `user`; this tells Adwin from Dot. */
       account_user_id: z.string(),
-      // Null on some of Dot's messages, such as its browser-activity cards.
+      // Null on some of Dot's messages.
       content: z.object({ text: z.string().nullable() }),
       created_at: z.iso.datetime(),
       updated_at: z.iso.datetime().nullish(),
