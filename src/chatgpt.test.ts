@@ -1138,7 +1138,7 @@ describe('POST /sync with a Dot', () => {
         from: 'adwin',
         text: 'never mind',
         at: '2026-12-03T08:01:00.000000Z',
-        deleted: true,
+        deletedAt: '2026-12-03T08:02:00.000000Z',
       },
       {
         id: '04',
@@ -1227,6 +1227,35 @@ describe('POST /sync with a Dot', () => {
         }),
       ],
     })
+  })
+
+  test('drops a message deleted after it was archived', async () => {
+    await sync()
+    chatgpt.putDot({
+      ...dot,
+      messages: dot.messages.map((message) =>
+        message.id === '04'
+          ? { ...message, deletedAt: '2026-12-07T00:00:00.000000Z' }
+          : message,
+      ),
+    })
+
+    await sync()
+
+    expect(await getJson('/search?q=time to repot')).toEqual({ hits: [] })
+  })
+
+  test('still archives the chats when the Dot list fails', async () => {
+    chatgpt.challenge('/backend-api/tbo')
+
+    await sync()
+
+    expect(await messageTexts(sourdough.id)).toHaveLength(4)
+    expect(await chatgptRow()).toEqual(
+      expect.objectContaining({
+        lastError: 'Cloudflare challenged /backend-api/tbo with HTTP 403',
+      }),
+    )
   })
 })
 

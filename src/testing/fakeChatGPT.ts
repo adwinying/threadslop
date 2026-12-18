@@ -48,7 +48,8 @@ export type DotMessageFixture = {
   at: string
   /** ISO time of its last edit; defaults to `at`. */
   updatedAt?: string
-  deleted?: boolean
+  /** ISO time it was deleted. */
+  deletedAt?: string
 }
 
 export type DotFixture = {
@@ -65,7 +66,7 @@ const dotPageLimit = 32
 
 const dotMessage =
   (roomId: string) =>
-  ({ id, from, text, at, updatedAt, deleted }: DotMessageFixture) => ({
+  ({ id, from, text, at, updatedAt, deletedAt }: DotMessageFixture) => ({
     id: `${roomId}~${roomId}~CalpicoMessage~Sentinel_${id}`,
     role: 'user',
     account_user_id:
@@ -73,7 +74,7 @@ const dotMessage =
     content: { text, attachments: [] },
     created_at: at,
     updated_at: updatedAt ?? at,
-    deleted_at: deleted ? (updatedAt ?? at) : null,
+    deleted_at: deletedAt ?? null,
     reactions: {},
     reply_to: null,
     preview: text,

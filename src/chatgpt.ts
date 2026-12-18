@@ -497,7 +497,7 @@ const dotPageSchema = z.object({
       content: z.object({ text: z.string() }),
       created_at: z.iso.datetime(),
       updated_at: z.iso.datetime().nullish(),
-      deleted_at: z.string().nullish(),
+      deleted_at: z.iso.datetime().nullish(),
     }),
   ),
 })
@@ -507,8 +507,13 @@ type DotMessage = z.infer<typeof dotPageSchema>['items'][number]
 /** chatgpt.com answers a larger limit with 422. */
 const dotMessagesPerPage = 32
 
-const lastChange = ({ created_at, updated_at }: DotMessage) =>
-  updated_at ?? created_at
+/** When a message was sent, edited or deleted, whichever was last. */
+const lastChange = ({ created_at, updated_at, deleted_at }: DotMessage) =>
+  Math.max(
+    ...[created_at, updated_at, deleted_at].map((at) =>
+      Date.parse(at ?? created_at),
+    ),
+  )
 
 /** A message as the Item draft the room shows, or none once deleted. */
 const toDotDrafts = (message: DotMessage) => {
@@ -616,8 +621,8 @@ export const connectChatGPT = async ({
     },
 
     /**
-     * Each Dot as a listed chat, last updated when its newest message was
-     * sent or edited.
+     * Each Dot as a listed chat, last updated when a message on its newest
+     * page was sent, edited or deleted.
      */
     listDots: async () => {
       // An account has one Dot, so the first page holds them all.
@@ -631,9 +636,7 @@ export const connectChatGPT = async ({
         dots.push({
           threadId: id,
           title: 'Dot',
-          updatedAt: new Date(
-            Math.max(...[created_at, ...changes].map(Date.parse)),
-          ),
+          updatedAt: new Date(Math.max(Date.parse(created_at), ...changes)),
           createdAt: new Date(created_at),
           roomId: messaging_room_id,
         })

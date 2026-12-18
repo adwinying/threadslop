@@ -1,11 +1,9 @@
 import type { Archive } from '~/archive'
 import type { ChatGPTCollaborators } from '~/chatgpt'
-import type { ListedChat } from '~/web'
 import { chatgptLabel, connectChatGPT } from '~/chatgpt'
 import { syncWebApp, toArchivedThread } from '~/webSync'
 
 type ChatGPT = Awaited<ReturnType<typeof connectChatGPT>>
-type ListedDot = Awaited<ReturnType<ChatGPT['listDots']>>[number]
 
 /** The pages of the active or the archived chats, newest first. */
 async function* listPages(chatgpt: ChatGPT, archived: boolean) {
@@ -24,28 +22,32 @@ async function* dotPages(chatgpt: ChatGPT) {
 
 /**
  * Archives the ChatGPT Threads whose last update changed, active and archived
- * chats and each Dot, as `syncWebApp` does.
+ * chats and then each Dot, as `syncWebApp` does.
  */
 export const syncChatGPT = async (
   archive: Archive,
   collaborators: ChatGPTCollaborators,
 ) => {
   const chatgpt = await connectChatGPT(collaborators)
-  await syncWebApp<ListedChat | ListedDot>({
+  await syncWebApp({
     archive,
     label: chatgptLabel,
-    lists: [
-      listPages(chatgpt, false),
-      listPages(chatgpt, true),
-      dotPages(chatgpt),
-    ],
+    lists: [listPages(chatgpt, false), listPages(chatgpt, true)],
     read: async (listed) => {
-      if ('roomId' in listed) {
-        const drafts = await chatgpt.readDot(listed.roomId)
-        return toArchivedThread(listed, listed.createdAt, drafts)
-      }
       const { createdAt, drafts } = await chatgpt.readChat(listed.threadId)
       return toArchivedThread(listed, createdAt, drafts)
     },
+  })
+  // After the chats, so a failing Dot read leaves them archived.
+  await syncWebApp({
+    archive,
+    label: chatgptLabel,
+    lists: [dotPages(chatgpt)],
+    read: async (listed) =>
+      toArchivedThread(
+        listed,
+        listed.createdAt,
+        await chatgpt.readDot(listed.roomId),
+      ),
   })
 }
