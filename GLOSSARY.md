@@ -17,11 +17,15 @@ The Source holding Adwin's chats in the gemini.google.com web app.
 _Avoid_: Bard, Gemini API
 
 **ChatGPT**:
-The Source holding Adwin's chats in the chatgpt.com web app.
+The Source holding Adwin's chats and Dot in the chatgpt.com web app.
 _Avoid_: OpenAI, ChatGPT API, Codex
 
+**Dot**:
+ChatGPT's agent. Its messages with Adwin live in one room rather than chats, so each Dot is one ChatGPT Thread.
+_Avoid_: tbo, aeon, room
+
 **Thread**:
-One conversation, identified by its Source and ID: a T3 Code thread, a Gemini chat, or a ChatGPT chat.
+One conversation, identified by its Source and ID: a T3 Code thread, a Gemini chat, a ChatGPT chat, or a Dot.
 _Avoid_: Conversation, chat, session
 
 **Item**:

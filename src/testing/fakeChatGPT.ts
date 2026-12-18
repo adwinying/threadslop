@@ -39,6 +39,46 @@ export type ChatFixture = {
   currentNode?: string
 }
 
+export type DotMessageFixture = {
+  /** Tells the message apart within its room. */
+  id: string
+  from: 'adwin' | 'dot'
+  text: string
+  /** ISO time the message was sent. */
+  at: string
+  /** ISO time of its last edit; defaults to `at`. */
+  updatedAt?: string
+  deleted?: boolean
+}
+
+export type DotFixture = {
+  id: string
+  roomId: string
+  /** ISO time the Dot was set up. */
+  createdAt: string
+  /** The room's messages, oldest first. */
+  messages: DotMessageFixture[]
+}
+
+/** The most messages chatgpt.com sends a page of; a larger limit is a 422. */
+const dotPageLimit = 32
+
+const dotMessage =
+  (roomId: string) =>
+  ({ id, from, text, at, updatedAt, deleted }: DotMessageFixture) => ({
+    id: `${roomId}~${roomId}~CalpicoMessage~Sentinel_${id}`,
+    role: 'user',
+    account_user_id:
+      from === 'dot' ? 'calpico-member-fake' : 'user-fake__account-fake',
+    content: { text, attachments: [] },
+    created_at: at,
+    updated_at: updatedAt ?? at,
+    deleted_at: deleted ? (updatedAt ?? at) : null,
+    reactions: {},
+    reply_to: null,
+    preview: text,
+  })
+
 export type ListRequest = {
   offset: number
   limit: number
@@ -145,6 +185,8 @@ export const createFakeChatGPT = () => {
   // undefined for one it cleared, which signs the session out if sent back.
   const accepted = new Map<string, string | undefined>([[sessionCookie, token]])
   const chats = new Map<string, ChatFixture>()
+  const dots = new Map<string, DotFixture>()
+  let dotPageRequests: string[] = []
   let listRequests: ListRequest[] = []
   let reads: string[] = []
   const failedReads = new Map<string, number>()
@@ -261,6 +303,45 @@ export const createFakeChatGPT = () => {
       })
     }
 
+    if (pathname === '/backend-api/tbo') {
+      if (!authorizedApi) return respond(null, { status: 401 })
+      return respondJson({
+        items: [...dots.values()].map(({ id, roomId, createdAt }) => ({
+          id,
+          messaging_room_id: roomId,
+          aeon_kind: 'orbit',
+          status: 'active',
+          created_at: createdAt,
+          updated_at: createdAt,
+        })),
+        cursor: null,
+      })
+    }
+
+    const roomId = pathname.match(
+      /^\/backend-api\/messaging\/rooms\/([^/]+)\/messages$/,
+    )?.[1]
+    if (roomId !== undefined) {
+      if (!authorizedApi) return respond(null, { status: 401 })
+      const limit = Number(searchParams.get('limit'))
+      if (limit > dotPageLimit) return respond(null, { status: 422 })
+      const before = searchParams.get('before')
+      dotPageRequests.push(roomId)
+      const dot = [...dots.values()].find((d) => d.roomId === roomId)
+      if (dot === undefined) return respond(null, { status: 404 })
+      const messages = dot.messages.map(dotMessage(roomId))
+      const end =
+        before === null
+          ? messages.length
+          : messages.findIndex(({ id }) => id === before)
+      // Newest first across pages, oldest first within one.
+      return respondJson({
+        items: messages.slice(Math.max(0, end - limit), Math.max(0, end)),
+        prev_cursor: null,
+        next_cursor: null,
+      })
+    }
+
     throw new Error(`fake ChatGPT has no route for ${url}`)
   }
 
@@ -271,13 +352,20 @@ export const createFakeChatGPT = () => {
     /** The ID of every chat read since the last clear, in order. */
     reads: () => [...reads],
     /** Forgets the requests so far, so a test sees only the next Sync's. */
+    /** The room of every Dot message page requested since the last clear. */
+    dotPageRequests: () => [...dotPageRequests],
     clearRequests: () => {
       listRequests = []
       reads = []
+      dotPageRequests = []
     },
     /** Adds a chat, or replaces the one with the same ID. */
     putChat: (chat: ChatFixture) => {
       chats.set(chat.id, chat)
+    },
+    /** Adds a Dot, or replaces the one with the same ID. */
+    putDot: (dot: DotFixture) => {
+      dots.set(dot.id, dot)
     },
     /** Stores a session for this fake in the data directory, as install-chatgpt does. */
     storeSession: (dataDir: string) => {
