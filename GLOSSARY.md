@@ -41,5 +41,5 @@ One pass that compares every Source's Signatures with the stored ones and pulls 
 _Avoid_: Import, backup, push
 
 **Snapshot**:
-A consistent copy of the archive written for kopia to back up.
+A consistent copy of the archive, without the search index, written as JSONL for kopia to back up.
 _Avoid_: Backup, dump, export

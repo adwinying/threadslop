@@ -1,4 +1,8 @@
 import type { Database } from 'bun:sqlite'
+import { join } from 'node:path'
+
+export const archiveFile = (dataDir: string) =>
+  join(dataDir, 'threadslop.sqlite')
 
 // Rows are keyed by (Host, ID): the same Thread ID on two Hosts is two Threads.
 const schema = `
