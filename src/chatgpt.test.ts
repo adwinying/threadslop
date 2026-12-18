@@ -1,4 +1,8 @@
-import type { ChatFixture, FakeChatGPT } from '~/testing/fakeChatGPT'
+import type {
+  ChatFixture,
+  DotFixture,
+  FakeChatGPT,
+} from '~/testing/fakeChatGPT'
 import type { Fetch } from '~/web'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
@@ -1111,6 +1115,150 @@ test('POST /sync archives archived and custom GPT chats too', async () => {
   ])
 })
 
+describe('POST /sync with a Dot', () => {
+  const dot: DotFixture = {
+    id: `${'d0'.repeat(32)}~${'e1'.repeat(16)}`,
+    roomId: 'f2'.repeat(16),
+    createdAt: '2026-12-03T00:00:00.000000Z',
+    messages: [
+      {
+        id: '01',
+        from: 'adwin',
+        text: 'Remind me to repot the basil on Sunday.',
+        at: '2026-12-03T08:00:00.123456Z',
+      },
+      {
+        id: '02',
+        from: 'dot',
+        text: "Got it, I'll nudge you Sunday morning.",
+        at: '2026-12-03T08:00:04.000000Z',
+      },
+      {
+        id: '03',
+        from: 'adwin',
+        text: 'never mind',
+        at: '2026-12-03T08:01:00.000000Z',
+        deletedAt: '2026-12-03T08:02:00.000000Z',
+      },
+      {
+        id: '04',
+        from: 'dot',
+        text: 'Morning! Time to repot the basil.',
+        at: '2026-12-06T09:00:00.000000Z',
+      },
+    ],
+  }
+
+  beforeEach(() => {
+    chatgpt.putDot(dot)
+  })
+
+  test("archives it as a ChatGPT Thread of Adwin's prompts and Dot's replies, leaving out deleted messages", async () => {
+    await sync()
+
+    const thread = await getJson(`/threads/chatgpt/${dot.id}?items=all`)
+    expect(thread.thread).toEqual(
+      expect.objectContaining({
+        host: 'chatgpt',
+        id: dot.id,
+        title: 'Dot',
+        createdAt: '2026-12-03T00:00:00.000Z',
+        updatedAt: '2026-12-06T09:00:00.000Z',
+      }),
+    )
+    expect(thread.items).toEqual([
+      expect.objectContaining({
+        type: 'user_message',
+        text: 'Remind me to repot the basil on Sunday.',
+        createdAt: '2026-12-03T08:00:00.123Z',
+      }),
+      expect.objectContaining({
+        type: 'assistant_message',
+        text: "Got it, I'll nudge you Sunday morning.",
+      }),
+      expect.objectContaining({
+        type: 'assistant_message',
+        text: 'Morning! Time to repot the basil.',
+      }),
+    ])
+  })
+
+  test('pages back through a room longer than one page', async () => {
+    const notes = Array.from({ length: 70 }, (_, index) => ({
+      id: String(index).padStart(2, '0'),
+      from: 'adwin' as const,
+      text: `note ${index}`,
+      at: new Date(Date.UTC(2026, 11, 3, 0, index)).toISOString(),
+    }))
+    chatgpt.putDot({ ...dot, messages: notes })
+
+    await sync()
+
+    expect(await messageTexts(dot.id)).toEqual(notes.map(({ text }) => text))
+  })
+
+  test('re-reads it only after a message lands', async () => {
+    await sync()
+    chatgpt.clearRequests()
+
+    await sync()
+    // Only the listing's look at the newest page.
+    expect(chatgpt.dotPageRequests()).toHaveLength(1)
+
+    chatgpt.putDot({
+      ...dot,
+      messages: [
+        ...dot.messages,
+        {
+          id: '05',
+          from: 'adwin',
+          text: 'Done, it looks happier already.',
+          at: '2026-12-06T10:00:00.000000Z',
+        },
+      ],
+    })
+    await sync()
+
+    expect(await getJson('/search?q=happier')).toEqual({
+      hits: [
+        expect.objectContaining({
+          threadId: dot.id,
+          link: `https://chatgpt.com/dots/${dot.id}`,
+        }),
+      ],
+    })
+  })
+
+  test('drops a message deleted after it was archived', async () => {
+    await sync()
+    chatgpt.putDot({
+      ...dot,
+      messages: dot.messages.map((message) =>
+        message.id === '04'
+          ? { ...message, deletedAt: '2026-12-07T00:00:00.000000Z' }
+          : message,
+      ),
+    })
+
+    await sync()
+
+    expect(await getJson('/search?q=time to repot')).toEqual({ hits: [] })
+  })
+
+  test('still archives the chats when the Dot list fails', async () => {
+    chatgpt.challenge('/backend-api/tbo')
+
+    await sync()
+
+    expect(await messageTexts(sourdough.id)).toHaveLength(4)
+    expect(await chatgptRow()).toEqual(
+      expect.objectContaining({
+        lastError: 'Cloudflare challenged /backend-api/tbo with HTTP 403',
+      }),
+    )
+  })
+})
+
 describe('GET /search after a ChatGPT Sync', () => {
   test('a hit links to the chat on chatgpt.com', async () => {
     await sync()
@@ -1586,8 +1734,9 @@ describe('POST /sync pacing', () => {
 
     await sync()
 
-    // The session exchange, one page of each list and the chat read.
-    expect(sentAt).toHaveLength(4)
+    // The session exchange, one page of each chat list, the Dot list and the
+    // chat read.
+    expect(sentAt).toHaveLength(5)
     const gaps = sentAt.slice(1).map((at, index) => at - (sentAt[index] ?? at))
     // Timers can fire a little early under load; unpaced gaps are near 0.
     for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(40)

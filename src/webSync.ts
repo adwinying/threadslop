@@ -62,7 +62,7 @@ const readCap = 30
  * were last read, oldest first and at most `readCap` per Sync. Threads missing
  * from the lists are kept.
  */
-export const syncWebApp = async ({
+export const syncWebApp = async <Listed extends ListedChat>({
   archive,
   label,
   lists,
@@ -72,9 +72,9 @@ export const syncWebApp = async ({
   /** The Source label its Threads are archived under. */
   label: string
   /** Each list the web app keeps, as its pages, newest first. */
-  lists: AsyncIterable<ListedChat[]>[]
+  lists: AsyncIterable<Listed[]>[]
   /** Reads a listed chat as its Thread. */
-  read: (listed: ListedChat) => Promise<ArchivedThread>
+  read: (listed: Listed) => Promise<ArchivedThread>
 }) => {
   archive.recordHost(label, null)
   const stored = archive.signatures(label)
@@ -84,7 +84,7 @@ export const syncWebApp = async ({
   // Each list runs newest first, so its paging stops at the first page
   // without a changed Thread. Reading oldest first keeps that stop correct
   // mid-backlog: every changed Thread left unread is newer than every one read.
-  const changed: ListedChat[] = []
+  const changed: Listed[] = []
   for (const pages of lists) {
     for await (const chats of pages) {
       const pageChanged = chats.filter(isChanged)

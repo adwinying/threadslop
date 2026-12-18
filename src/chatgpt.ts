@@ -12,9 +12,12 @@ import { createRequest, parseOrThrow, saveSessionStore } from '~/web'
 /** The Source label ChatGPT Threads are archived under. */
 export const chatgptLabel = 'chatgpt'
 
-/** The web URL of a ChatGPT chat, by Thread ID. */
+/** The web URL of a ChatGPT chat or Dot, by Thread ID. */
 export const chatgptChatUrl = (threadId: string) =>
-  `https://chatgpt.com/c/${threadId}`
+  // A Dot's ID joins two hex IDs with `~`; a chat's is a UUID.
+  threadId.includes('~')
+    ? `https://chatgpt.com/dots/${threadId}`
+    : `https://chatgpt.com/c/${threadId}`
 
 /**
  * The next-auth cookie holding the session. A browser may hold it split into
@@ -470,6 +473,64 @@ const parseChat = (body: unknown) => {
   }
 }
 
+// Dot, ChatGPT's agent, isn't a chat: each Dot has one messaging room, a flat
+// list of plain-text messages served newest page first. Its shapes were
+// checked against real responses in a spike on 2026-12-14.
+
+const dotListSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      messaging_room_id: z.string(),
+      created_at: z.iso.datetime(),
+    }),
+  ),
+})
+
+const dotPageSchema = z.object({
+  /** Oldest first. */
+  items: z.array(
+    z.object({
+      id: z.string(),
+      /** Every message's `role` is `user`; this tells Adwin from Dot. */
+      account_user_id: z.string(),
+      content: z.object({ text: z.string() }),
+      created_at: z.iso.datetime(),
+      updated_at: z.iso.datetime().nullish(),
+      deleted_at: z.iso.datetime().nullish(),
+    }),
+  ),
+})
+
+type DotMessage = z.infer<typeof dotPageSchema>['items'][number]
+
+/** chatgpt.com answers a larger limit with 422. */
+const dotMessagesPerPage = 32
+
+/** When a message was sent, edited or deleted, whichever was last. */
+const lastChange = ({ created_at, updated_at, deleted_at }: DotMessage) =>
+  Math.max(
+    ...[created_at, updated_at, deleted_at].map((at) =>
+      Date.parse(at ?? created_at),
+    ),
+  )
+
+/** A message as the Item draft the room shows, or none once deleted. */
+const toDotDrafts = (message: DotMessage) => {
+  if (message.deleted_at || message.content.text === '') return []
+  const from = message.account_user_id.startsWith('calpico-member-')
+    ? 'assistant'
+    : 'user'
+  return [
+    {
+      type: `${from}_message`,
+      payload: { text: message.content.text },
+      key: message.id,
+      at: new Date(message.created_at),
+    },
+  ]
+}
+
 /** What reaching ChatGPT with the stored session takes. */
 export type ChatGPTCollaborators = {
   dataDir: string
@@ -512,6 +573,20 @@ export const connectChatGPT = async ({
     return response.json()
   }
 
+  /** The messages before `before`, or the newest, oldest first. */
+  const dotPage = async (roomId: string, before?: string) => {
+    const query = new URLSearchParams({
+      limit: String(dotMessagesPerPage),
+      ...(before !== undefined && { before }),
+    })
+    const body = await getJson(
+      `/backend-api/messaging/rooms/${roomId}/messages`,
+      `?${query}`,
+    )
+    return parseOrThrow(`Dot room ${roomId}`, () => dotPageSchema.parse(body))
+      .items
+  }
+
   return {
     /** One page of chats, most recently updated first. */
     listChats: async ({
@@ -543,6 +618,49 @@ export const connectChatGPT = async ({
     readChat: async (threadId: string) => {
       const body = await getJson(`/backend-api/conversation/${threadId}`)
       return parseOrThrow(`ChatGPT chat ${threadId}`, () => parseChat(body))
+    },
+
+    /**
+     * Each Dot as a listed chat, last updated when a message on its newest
+     * page was sent, edited or deleted.
+     */
+    listDots: async () => {
+      // An account has one Dot, so the first page holds them all.
+      const body = await getJson('/backend-api/tbo', '?limit=10')
+      const { items } = parseOrThrow("ChatGPT's Dot list", () =>
+        dotListSchema.parse(body),
+      )
+      const dots = []
+      for (const { id, messaging_room_id, created_at } of items) {
+        const changes = (await dotPage(messaging_room_id)).map(lastChange)
+        dots.push({
+          threadId: id,
+          title: 'Dot',
+          updatedAt: new Date(Math.max(Date.parse(created_at), ...changes)),
+          createdAt: new Date(created_at),
+          roomId: messaging_room_id,
+        })
+      }
+      return dots
+    },
+
+    /** A Dot's Item drafts, oldest first. */
+    readDot: async (roomId: string) => {
+      const pages: DotMessage[][] = []
+      let page = await dotPage(roomId)
+      while (page[0] !== undefined) {
+        const oldest = page[0].id
+        // Guards against paging forever if `before` stops being honored:
+        // Syncs never overlap, so one stuck read would stall every Source.
+        if (pages[0]?.[0]?.id === oldest) {
+          throw new Error(
+            `Dot room ${roomId} repeats the page before ${oldest}`,
+          )
+        }
+        pages.unshift(page)
+        page = await dotPage(roomId, oldest)
+      }
+      return pages.flat().flatMap(toDotDrafts)
     },
   }
 }
