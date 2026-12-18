@@ -1,9 +1,10 @@
 import type { FakeHost } from '~/testing/fakeHost'
 import { Database } from 'bun:sqlite'
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { restore } from '~/snapshot'
 import {
   createFakeHost,
   createTestApp,
@@ -11,17 +12,8 @@ import {
   waitForSync,
 } from '~/testing/fakeHost'
 
-const rowCounts = (db: Database) =>
-  db
-    .query<{ name: string }, []>(
-      "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
-    )
-    .all()
-    .map(({ name }) => [
-      name,
-      db.query<{ n: number }, []>(`SELECT count(*) AS n FROM "${name}"`).get()
-        ?.n,
-    ])
+const rows = (db: Database, table: string) =>
+  db.query(`SELECT * FROM ${table} ORDER BY rowid`).all()
 
 const createHive = (root: string) => {
   const host = createFakeHost(root, 'hive')
@@ -193,20 +185,47 @@ describe('the Snapshot cron job', () => {
     expect(snapshot.options.timezone).toBe('Asia/Tokyo')
   })
 
-  test('writes a readable Snapshot with the same row counts to the data directory', async () => {
+  test('writes a Snapshot to the data directory that restores the same rows and search', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'data-'))
     const database = new Database(':memory:', { strict: true })
     testApp = createTestApp({ database, dataDir })
-    createHive(testApp.root)
+    createHive(testApp.root).addMessage({
+      id: 'item-2',
+      threadId: 'thread-1',
+      ordinal: 2,
+      role: 'assistant',
+      // JSON leaves U+2028 unescaped, and node:readline splits lines on it since Bun 1.4.
+      text: 'Pasted from a PDF:\u2028the cookie is never set.',
+      updatedAt: '2026-11-01T00:00:02.000Z',
+    })
     await sync()
 
     await testApp.app.store.cron.snapshot.trigger()
 
-    const snapshotDb = new Database(join(dataDir, 'threadslop.backup.sqlite'), {
-      readonly: true,
-    })
-    expect(rowCounts(snapshotDb)).toEqual(rowCounts(database))
-    expect(rowCounts(snapshotDb)).toContainEqual(['items', 1])
-    expect(readdirSync(dataDir)).toEqual(['threadslop.backup.sqlite'])
+    expect(readdirSync(dataDir)).toEqual(['threadslop.backup.jsonl'])
+    const restoredFile = join(dataDir, 'restored.sqlite')
+    await restore(join(dataDir, 'threadslop.backup.jsonl'), restoredFile)
+    const restored = new Database(restoredFile, { readonly: true })
+    for (const table of ['hosts', 'threads', 'signatures', 'items']) {
+      expect(rows(restored, table)).toEqual(rows(database, table))
+    }
+    expect(rows(restored, 'items')).toHaveLength(2)
+    expect(
+      restored
+        .query("SELECT rowid FROM items_fts WHERE items_fts MATCH 'redirect'")
+        .all(),
+    ).toHaveLength(1)
+  })
+
+  test('restore refuses to overwrite an archive', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'data-'))
+    const existing = join(dataDir, 'threadslop.sqlite')
+    writeFileSync(existing, 'keep me')
+
+    // oxlint-disable-next-line typescript/await-thenable -- bun-types types `rejects` as sync, but it returns a Promise
+    await expect(restore('unused.jsonl', existing)).rejects.toThrow(
+      'already exists',
+    )
+    expect(readFileSync(existing, 'utf8')).toBe('keep me')
   })
 })

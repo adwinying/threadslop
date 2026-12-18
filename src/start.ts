@@ -3,8 +3,8 @@ import type { HostTransport } from '~/hosts'
 import type { Fetch } from '~/web'
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { createApp } from '~/app'
+import { archiveFile } from '~/archive'
 import { createEnvironment } from '~/env'
 import { ensureHostsFile, readHosts } from '~/hosts'
 import { pubkeyRoutes } from '~/routes/pubkey'
@@ -38,7 +38,7 @@ export const start = async ({
   ensureHostsFile(config.DATA_DIR)
 
   const app = createApp({
-    database: new Database(join(config.DATA_DIR, 'threadslop.sqlite'), {
+    database: new Database(archiveFile(config.DATA_DIR), {
       create: true,
       strict: true,
     }),
