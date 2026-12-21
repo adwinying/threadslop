@@ -56,10 +56,12 @@ describe('GET /threads', () => {
   })
 
   test('narrows by update time, Host and count', async () => {
-    expect(await list({ since: '2026-11-02' })).toEqual([
-      'new',
-      'thread:delegated-task:abc',
-    ])
+    for (const since of ['2026-11-02', '2026-11-02T09:00:00+09:00']) {
+      expect(await list({ since })).toEqual([
+        'new',
+        'thread:delegated-task:abc',
+      ])
+    }
     expect(await list({ host: 'hive' })).toEqual(['new', 'old'])
     expect(await list({ limit: '1' })).toEqual(['new'])
   })

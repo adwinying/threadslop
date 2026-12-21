@@ -20,7 +20,7 @@ export const threadLink = ({
   webChatUrls.get(host)?.(threadId) ??
   `t3-thread://v2/${environmentId}/${threadId}`
 
-export type ThreadListOptions = { since?: string; host?: string; limit: number }
+export type ThreadListOptions = { since?: Date; host?: string; limit: number }
 
 export const createThreadList = (db: Database) => {
   const query = db.query<
@@ -50,7 +50,12 @@ export const createThreadList = (db: Database) => {
   /** Archived Threads, most recently updated first. */
   return ({ since, host, limit }: ThreadListOptions) =>
     query
-      .all({ since: since ?? null, host: host ?? null, limit })
+      .all({
+        // Stored timestamps are UTC ISO with milliseconds, so they compare as text.
+        since: since?.toISOString() ?? null,
+        host: host ?? null,
+        limit,
+      })
       .map((row) => ({
         ...row,
         archived: row.archived === 1,

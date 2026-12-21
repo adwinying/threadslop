@@ -9,10 +9,9 @@ export const threadRoutes = (
   new Elysia()
     .get('/threads', ({ query }) => ({ threads: listThreads(query) }), {
       query: t.Object({
-        // Compared as text against ISO timestamps, so a bare date works too.
-        since: t.Optional(t.String()),
+        since: t.Optional(t.Date()),
         host: t.Optional(t.String()),
-        limit: t.Numeric({ minimum: 1, maximum: 1000, default: 100 }),
+        limit: t.Integer({ minimum: 1, maximum: 1000, default: 100 }),
       }),
     })
     .get(
