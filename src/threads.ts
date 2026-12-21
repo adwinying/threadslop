@@ -1,8 +1,62 @@
 import type { Database } from 'bun:sqlite'
 import type { ItemScope } from '~/itemScope'
+import { chatgptChatUrl, chatgptLabel } from '~/chatgpt'
+import { geminiChatUrl, geminiLabel } from '~/gemini'
 import { inScopeSql, roleOf } from '~/itemScope'
 
 type Key = { host: string; threadId: string }
+
+/** Sources whose Threads open in a web app rather than T3 Code. */
+const webChatUrls = new Map([
+  [geminiLabel, geminiChatUrl],
+  [chatgptLabel, chatgptChatUrl],
+])
+
+export const threadLink = ({
+  host,
+  environmentId,
+  threadId,
+}: Key & { environmentId: string | null }) =>
+  webChatUrls.get(host)?.(threadId) ??
+  `t3-thread://v2/${environmentId}/${threadId}`
+
+export type ThreadListOptions = { since?: string; host?: string; limit: number }
+
+export const createThreadList = (db: Database) => {
+  const query = db.query<
+    {
+      host: string
+      environmentId: string | null
+      threadId: string
+      title: string
+      project: string | null
+      createdAt: string
+      updatedAt: string
+      archived: number
+    },
+    { since: string | null; host: string | null; limit: number }
+  >(
+    `SELECT t.host, h.environment_id AS environmentId, t.thread_id AS threadId,
+            t.title, t.project_title AS project, t.created_at AS createdAt,
+            t.updated_at AS updatedAt, t.archived_at IS NOT NULL AS archived
+     FROM threads t
+     JOIN hosts h ON h.label = t.host
+     WHERE ($since IS NULL OR t.updated_at >= $since)
+       AND ($host IS NULL OR t.host = $host)
+     ORDER BY t.updated_at DESC
+     LIMIT $limit`,
+  )
+
+  /** Archived Threads, most recently updated first. */
+  return ({ since, host, limit }: ThreadListOptions) =>
+    query
+      .all({ since: since ?? null, host: host ?? null, limit })
+      .map((row) => ({
+        ...row,
+        archived: row.archived === 1,
+        link: threadLink(row),
+      }))
+}
 
 export const createThreadReader = (db: Database) => {
   const threadQuery = db.query<
