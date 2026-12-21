@@ -201,14 +201,20 @@ export type FakeHost = ReturnType<typeof createFakeHost>
 
 export const createFakeHostRoot = () => mkdtempSync(join(tmpdir(), 'hosts-'))
 
-/** Runs the real query script under Node, as sshd's forced command would. */
-export const runQueryScript = async (
+/**
+ * Runs the real query script under Node, as sshd's forced command would.
+ *
+ * Synchronous on purpose: `Bun.spawn` hands Node a socketpair for stdout, and
+ * under Codex's Linux sandbox (which blocks `getsockname`) Node can't classify
+ * it and silently discards everything written to stdout.
+ */
+export const runQueryScript = (
   home: string,
   operation: string,
   stdin = '',
   args: string[] = [],
 ) => {
-  const child = Bun.spawn(
+  const child = Bun.spawnSync(
     ['node', '--disable-warning=ExperimentalWarning', queryScript, ...args],
     {
       env: {
@@ -217,16 +223,13 @@ export const runQueryScript = async (
         ...(operation === '' ? {} : { SSH_ORIGINAL_COMMAND: operation }),
       },
       stdin: new TextEncoder().encode(stdin),
-      stdout: 'pipe',
-      stderr: 'pipe',
     },
   )
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ])
-  return { stdout, stderr, exitCode }
+  return {
+    stdout: child.stdout.toString(),
+    stderr: child.stderr.toString(),
+    exitCode: child.exitCode,
+  }
 }
 
 export const testNow = new Date('2026-11-14T00:00:00Z')
@@ -300,7 +303,7 @@ export const createFakeTransport = (
 ): HostTransport => {
   return async (host, operation, stdin) => {
     onQuery?.(host.label, operation)
-    const { stdout, stderr, exitCode } = await runQueryScript(
+    const { stdout, stderr, exitCode } = runQueryScript(
       join(root, host.label),
       operation,
       stdin,

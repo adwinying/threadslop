@@ -16,10 +16,7 @@ describe('Host query script', () => {
   test.each(['', 'sh', 'signatures; rm -rf ~', '__proto__'])(
     'refuses unknown operation %p',
     async (operation) => {
-      const { stdout, stderr, exitCode } = await runQueryScript(
-        host.home,
-        operation,
-      )
+      const { stdout, stderr, exitCode } = runQueryScript(host.home, operation)
 
       expect(exitCode).not.toBe(0)
       expect(stdout).toBe('')
@@ -28,7 +25,7 @@ describe('Host query script', () => {
   )
 
   test('takes the operation from the end of the full query command sshd passes on', async () => {
-    const { stdout, exitCode } = await runQueryScript(
+    const { stdout, exitCode } = runQueryScript(
       host.home,
       '~/.nix-profile/bin/node --disable-warning=ExperimentalWarning ~/.local/share/threadslop/query.mjs signatures',
     )
@@ -39,7 +36,7 @@ describe('Host query script', () => {
 
   // Tailscale SSH ignores authorized_keys and runs the command as given.
   test('takes the operation from its arguments when run without a forced command', async () => {
-    const { stdout, exitCode } = await runQueryScript(host.home, '', '', [
+    const { stdout, exitCode } = runQueryScript(host.home, '', '', [
       'signatures',
     ])
 
@@ -56,7 +53,7 @@ describe('Host query script', () => {
     ['a slash', '["../thread-1"]'],
     ['whitespace', '["thread 1"]'],
   ])('refuses Thread IDs with %s', async (_, stdin) => {
-    const { stdout, stderr, exitCode } = await runQueryScript(
+    const { stdout, stderr, exitCode } = runQueryScript(
       host.home,
       'threads',
       stdin,
@@ -75,7 +72,7 @@ describe('Host query script', () => {
       updatedAt: '2026-11-01T00:00:00.000Z',
     })
 
-    const { stdout, exitCode } = await runQueryScript(
+    const { stdout, exitCode } = runQueryScript(
       host.home,
       'threads',
       JSON.stringify([id, 'mcp:launch:0f3a']),

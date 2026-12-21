@@ -9,7 +9,9 @@ const queryScript = fileURLToPath(new URL('../host/query.mjs', import.meta.url))
 const hive = { label: 'hive', destination: 'adwin@hive' }
 
 // Stands in for ssh plus the Host's sshd: records its arguments, then runs the
-// forced command with the requested operation in SSH_ORIGINAL_COMMAND.
+// forced command with the requested operation in SSH_ORIGINAL_COMMAND. Like
+// ssh, it relays the output through its own pipe rather than handing Node the
+// caller's stdout (see runQueryScript for why that matters).
 const createFakeSsh = (root: string, home: string) => {
   const ssh = join(root, 'ssh')
   writeFileSync(
@@ -17,7 +19,7 @@ const createFakeSsh = (root: string, home: string) => {
     `#!/bin/sh
 printf '%s\\n' "$@" > "$0.args"
 eval "operation=\\\${$#}"
-HOME='${home}' SSH_ORIGINAL_COMMAND="$operation" exec node --disable-warning=ExperimentalWarning '${queryScript}'
+HOME='${home}' SSH_ORIGINAL_COMMAND="$operation" node --disable-warning=ExperimentalWarning '${queryScript}' | cat
 `,
   )
   chmodSync(ssh, 0o755)
