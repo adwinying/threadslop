@@ -15,7 +15,7 @@ import { threadRoutes } from '~/routes/threads'
 import { createSearch } from '~/search'
 import { snapshot } from '~/snapshot'
 import { syncAll, syncHost } from '~/sync'
-import { createThreadReader } from '~/threads'
+import { createThreadList, createThreadReader } from '~/threads'
 
 const logFailure = (job: string) => (error: unknown) => {
   console.error(`${job} failed:`, error)
@@ -124,5 +124,5 @@ export const createApp = ({
     )
     .use(syncRoutes(() => sync().started))
     .use(searchRoutes(createSearch(database)))
-    .use(threadRoutes(createThreadReader(database)))
+    .use(threadRoutes(createThreadList(database), createThreadReader(database)))
 }
